@@ -7,6 +7,8 @@ Every response has the same shape:
 
 import logging
 import os
+import re
+import sqlite3
 
 from flask import Flask, jsonify, request
 from flask_cors import CORS
@@ -15,6 +17,11 @@ from db import close_db, get_db, init_db
 
 # Turn on the deliberate classroom bugs with:  DEMO_BUGS=1  (see DEBUG_EXERCISES.md)
 DEMO_BUGS = os.environ.get("DEMO_BUGS") == "1"
+USN_PATTERN = re.compile(r"^[0-9][A-Z]{2}[0-9]{2}[A-Z]{2}[0-9]{3,6}$")
+USN_FORMAT_ERROR = (
+    "USN format is invalid. Use 4SF23CS001: 1 digit, 2 letters, "
+    "2 digits, 2 letters, and 3 to 6 digits."
+)
 
 app = Flask(__name__)
 
@@ -46,9 +53,10 @@ def row_to_dict(row):
 def clean_student(data):
     """Pick out the fields we care about and tidy them up."""
     branch = str(data.get("branch") or "").strip()
+    usn = data.get("usn")
     return {
         "name": str(data.get("name") or "").strip(),
-        "usn": str(data.get("usn") or "").strip().upper(),
+        "usn": str(usn or "").strip().upper(),
         "branch": branch.upper() if branch else None,
         "semester": data.get("semester"),
     }
@@ -59,13 +67,24 @@ def validate_student(student):
     if not student["name"]:
         return "name is required"
     if not student["usn"]:
-        return "usn is required"
+        return "USN is required"
+    if not USN_PATTERN.fullmatch(student["usn"]):
+        return USN_FORMAT_ERROR
     semester = student["semester"]
     if semester is not None:
         # bool is a subclass of int in Python, so rule it out explicitly
         if isinstance(semester, bool) or not isinstance(semester, int) or not 1 <= semester <= 8:
             return "semester must be a whole number from 1 to 8"
     return None
+
+
+def usn_exists(db, usn, exclude_student_id=None):
+    query = "SELECT 1 FROM students WHERE UPPER(TRIM(usn)) = ?"
+    params = [usn]
+    if exclude_student_id is not None:
+        query += " AND id != ?"
+        params.append(exclude_student_id)
+    return db.execute(query, params).fetchone() is not None
 
 
 def find_student(student_id):
@@ -90,11 +109,16 @@ def health():
 
 @app.get("/api/students")
 def list_students():
-    branch = request.form.get("branch")
+    branch = (request.args.get("branch") or "").strip().upper()
     db = get_db()
     if branch:
         rows = db.execute(
-            "SELECT * FROM students WHERE branch = ? ORDER BY id", (branch.upper(),)
+            """
+            SELECT * FROM students
+            WHERE UPPER(TRIM(COALESCE(branch, ''))) = ?
+            ORDER BY id
+            """,
+            (branch,),
         ).fetchall()
     else:
         rows = db.execute("SELECT * FROM students ORDER BY id").fetchall()
@@ -121,11 +145,19 @@ def create_student():
         return fail(error, 400)
 
     db = get_db()
-    cursor = db.execute(
-        "INSERT INTO students (name, usn, branch, semester) VALUES (?, ?, ?, ?)",
-        (student["name"], student["usn"], student["branch"], student["semester"]),
-    )
-    db.commit()
+    if usn_exists(db, student["usn"]):
+        return fail("USN already exists", 409)
+    try:
+        cursor = db.execute(
+            "INSERT INTO students (name, usn, branch, semester) VALUES (?, ?, ?, ?)",
+            (student["name"], student["usn"], student["branch"], student["semester"]),
+        )
+        db.commit()
+    except sqlite3.IntegrityError:
+        db.rollback()
+        if usn_exists(db, student["usn"]):
+            return fail("USN already exists", 409)
+        raise
     return ok(row_to_dict(find_student(cursor.lastrowid)), 201)
 
 
@@ -154,11 +186,19 @@ def update_student(student_id):
         return fail(error, 400)
 
     db = get_db()
-    db.execute(
-        "UPDATE students SET name = ?, usn = ?, branch = ?, semester = ? WHERE id = ?",
-        (student["name"], student["usn"], student["branch"], student["semester"], student_id),
-    )
-    db.commit()
+    if usn_exists(db, student["usn"], exclude_student_id=student_id):
+        return fail("USN already exists", 409)
+    try:
+        db.execute(
+            "UPDATE students SET name = ?, usn = ?, branch = ?, semester = ? WHERE id = ?",
+            (student["name"], student["usn"], student["branch"], student["semester"], student_id),
+        )
+        db.commit()
+    except sqlite3.IntegrityError:
+        db.rollback()
+        if usn_exists(db, student["usn"], exclude_student_id=student_id):
+            return fail("USN already exists", 409)
+        raise
     return ok(row_to_dict(find_student(student_id)))
 
 

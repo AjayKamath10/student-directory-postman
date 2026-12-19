@@ -5,6 +5,9 @@ import { BRANCHES } from "../constants.js";
 const DEMO_BUGS = import.meta.env.DEMO_BUGS === "1";
 
 const EMPTY_FORM = { name: "", usn: "", branch: "", semester: "" };
+const USN_PATTERN = /^[0-9][A-Z]{2}[0-9]{2}[A-Z]{2}[0-9]{3,6}$/;
+const USN_FORMAT_ERROR =
+  "USN format is invalid. Use 4SF23CS001: 1 digit, 2 letters, 2 digits, 2 letters, and 3 to 6 digits.";
 
 // Turn a student from the API into form values (inputs need strings, not null).
 function toFormValues(student) {
@@ -17,8 +20,7 @@ function toFormValues(student) {
   };
 }
 
-// Add / edit form. There is no browser-side validation on purpose,
-// so you can see the API's own error messages under the form.
+// Add / edit form. USN input is validated here and again by the API.
 function StudentForm({ editingStudent, onSave, onCancel }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [error, setError] = useState("");
@@ -38,12 +40,23 @@ function StudentForm({ editingStudent, onSave, onCancel }) {
   async function handleSubmit(event) {
     event.preventDefault(); // stop the browser from reloading the page
     setError("");
+
+    const usn = form.usn.trim().toUpperCase();
+    if (!usn) {
+      setError("USN is required");
+      return;
+    }
+    if (!USN_PATTERN.test(usn)) {
+      setError(USN_FORMAT_ERROR);
+      return;
+    }
+
     setSaving(true);
 
     // The JSON body that will be sent to the API
     const student = {
       name: form.name,
-      usn: form.usn,
+      usn,
       branch: form.branch || null,
       semester: form.semester === "" ? null : Number(form.semester),
     };
@@ -64,7 +77,7 @@ function StudentForm({ editingStudent, onSave, onCancel }) {
   }
 
   return (
-    <form className="card student-form" onSubmit={handleSubmit}>
+    <form className="card student-form" onSubmit={handleSubmit} noValidate>
       <h2>{editingStudent ? `Edit student #${editingStudent.id}` : "Add a student"}</h2>
 
       <label>
@@ -74,7 +87,7 @@ function StudentForm({ editingStudent, onSave, onCancel }) {
 
       <label>
         USN
-        <input name="usn" value={form.usn} onChange={handleChange} placeholder="4SF23CS001" />
+        <input name="usn" value={form.usn} onChange={handleChange} placeholder="4SF23CS001" required />
       </label>
 
       <label>

@@ -157,10 +157,10 @@ Every response is JSON with the same shape:
 | GET | `/api/students` (optional `?branch=CSE`) | - | 200 list | - |
 | GET | `/api/students/<id>` | - | 200 student | 404 |
 | POST | `/api/students` | `{"name", "usn", "branch", "semester"}` | 201 new student | 400, 409 |
-| PUT | `/api/students/<id>` | any of the fields above | 200 updated student | 400, 404 |
+| PUT | `/api/students/<id>` | any of the fields above | 200 updated student | 400, 404, 409 |
 | DELETE | `/api/students/<id>` | - | 200 | 404 |
 
-Rules: `name` and `usn` are required, `usn` must be unique, `semester` must be a whole number from 1 to 8.
+Rules: `name` and `usn` are required. USNs are trimmed and stored in uppercase; the format is one digit, two letters, two digits, two letters, and three to six digits (for example, `4SF23CS010`). USNs must be unique regardless of case or surrounding spaces. A duplicate returns HTTP 409, and a missing or invalid USN returns HTTP 400. `semester` must be a whole number from 1 to 8. On startup, the backend adds a normalized unique index without rebuilding or deleting rows; if legacy duplicate USNs are found, startup stops and reports their student IDs so they can be resolved safely.
 
 Example body for POST:
 
