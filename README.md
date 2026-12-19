@@ -200,10 +200,10 @@ student-directory/
 
 ---
 
-## Practice bugs
+## Debugging notes
 
-See **DEBUG_EXERCISES.md**. Start the backend and/or frontend with `DEMO_BUGS=1` to switch on
-three deliberate bugs, then track them down with browser DevTools and Postman.
+See **DEBUG_EXERCISES.md** for Postman setup and guidance on the fixed branch-filter,
+duplicate-USN, update, and delete behaviors.
 
 ---
 
@@ -212,7 +212,7 @@ three deliberate bugs, then track them down with browser DevTools and Postman.
 | Problem | Likely cause / fix |
 |---------|--------------------|
 | Page says *"Cannot reach the API at http://localhost:5000"* | The backend is not running, or runs on another port. Start it in terminal 1. |
-| DevTools console shows a **CORS** error | Open the app at exactly `http://localhost:5173` (not `127.0.0.1:5173`). The backend only allows that origin. |
+| DevTools console shows a **CORS** error | Open the app at `http://localhost:5173` or `http://127.0.0.1:5173`. Both local development origins are allowed. |
 | `npm run dev` says port 5173 is in use | Another app is using it. Stop it; the port is fixed because of the CORS rule. |
 | Port 5000 already in use (often on macOS) | On macOS, turn off **System Settings > General > AirDrop & Handoff > AirPlay Receiver**. Or run the backend on another port (`PORT=5001 python app.py`, or `$env:PORT="5001"; python app.py` in PowerShell) and set `VITE_API_URL=http://localhost:5001` in `frontend/.env` and `baseUrl` in Postman. |
 | `pip install` fails with an SSL certificate error (college/company network) | Try `pip install --use-feature=truststore -r requirements.txt`. |
