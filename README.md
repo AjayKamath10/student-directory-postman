@@ -154,13 +154,16 @@ Every response is JSON with the same shape:
 | Method | URL | Body | Success | Errors |
 |--------|-----|------|---------|--------|
 | GET | `/api/health` | - | 200 `"ok"` | - |
-| GET | `/api/students` (optional `?branch=CSE`) | - | 200 list | - |
+| GET | `/api/students` (optional `?branch=CSE`) | - | 200 list | 400 invalid branch |
 | GET | `/api/students/<id>` | - | 200 student | 404 |
 | POST | `/api/students` | `{"name", "usn", "branch", "semester"}` | 201 new student | 400, 409 |
-| PUT | `/api/students/<id>` | any of the fields above | 200 updated student | 400, 404 |
+| PUT | `/api/students/<id>` | any of the fields above | 200 updated student | 400, 404, 409 |
 | DELETE | `/api/students/<id>` | - | 200 | 404 |
 
 Rules: `name` and `usn` are required, `usn` must be unique, `semester` must be a whole number from 1 to 8.
+`branch` is optional; when supplied it must be one of `CSE`, `ISE`, `ECE`, `EEE`, `ME`, or `CV`.
+Branch filtering is case-insensitive and ignores surrounding whitespace. An empty or whitespace-only
+`branch` query value resets the filter and returns all students.
 
 Example body for POST:
 
