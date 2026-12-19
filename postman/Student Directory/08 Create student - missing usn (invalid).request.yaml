@@ -1,0 +1,27 @@
+$kind: http-request
+description: usn is required, so this should be rejected with 400.
+url: "{{baseUrl}}/api/students"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "No USN",
+      "branch": "ISE",
+      "semester": 2
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 400", function () {
+          pm.response.to.have.status(400);
+      });
+      pm.test("data is null and error has a message", function () {
+          const body = pm.response.json();
+          pm.expect(body.data).to.be.null;
+          pm.expect(body.error).to.be.a("string").and.not.be.empty;
+      });
+    language: text/javascript
+order: 8000

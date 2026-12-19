@@ -1,0 +1,17 @@
+$kind: http-request
+description: An id that does not exist should give 404.
+url: "{{baseUrl}}/api/students/99999"
+method: DELETE
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 404", function () {
+          pm.response.to.have.status(404);
+      });
+      pm.test("data is null and error has a message", function () {
+          const body = pm.response.json();
+          pm.expect(body.data).to.be.null;
+          pm.expect(body.error).to.be.a("string").and.not.be.empty;
+      });
+    language: text/javascript
+order: 15000

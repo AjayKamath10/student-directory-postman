@@ -6,7 +6,7 @@ A tiny full-stack app for learning **how a frontend talks to a backend** and
 - **backend/**: Python Flask REST API + SQLite (built-in `sqlite3` module)
 - **frontend/**: React app (Vite), plain CSS, `fetch` for API calls
 - **postman/**: a ready-made Postman collection with tests
-- **DEBUG_EXERCISES.md**: three bugs you can switch on for practice
+- **BUG_FIXES.md**: resolved bugs, their causes, and the fixes
 
 ---
 
@@ -194,16 +194,18 @@ student-directory/
 │           └── StudentTable.jsx        # table + loading / empty / error states
 ├── postman/
 │   └── StudentDirectory.postman_collection.json
+├── BUG_FIXES.md
 ├── DEBUG_EXERCISES.md
 └── README.md
 ```
 
 ---
 
-## Practice bugs
+## Bug fixes
 
-See **DEBUG_EXERCISES.md**. Start the backend and/or frontend with `DEMO_BUGS=1` to switch on
-three deliberate bugs, then track them down with browser DevTools and Postman.
+The former opt-in debugging bugs have been fixed, and the API branch filter now honors its
+query parameter. See **BUG_FIXES.md** for details. **DEBUG_EXERCISES.md** notes that the
+old `DEMO_BUGS` switches are no longer available.
 
 ---
 

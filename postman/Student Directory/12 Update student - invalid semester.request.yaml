@@ -1,0 +1,25 @@
+$kind: http-request
+description: semester 0 is out of range, so this should be rejected with 400.
+url: "{{baseUrl}}/api/students/{{studentId}}"
+method: PUT
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "semester": 0
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 400", function () {
+          pm.response.to.have.status(400);
+      });
+      pm.test("data is null and error has a message", function () {
+          const body = pm.response.json();
+          pm.expect(body.data).to.be.null;
+          pm.expect(body.error).to.be.a("string").and.not.be.empty;
+      });
+    language: text/javascript
+order: 12000

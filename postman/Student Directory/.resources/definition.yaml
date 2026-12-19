@@ -1,0 +1,6 @@
+$kind: collection
+description: All endpoints of the Student Directory Flask API. Run them one by one, or all at once with the Collection Runner (in order 01 to 15). Change {{baseUrl}} in the collection's Variables tab if the backend runs elsewhere.
+variables:
+  baseUrl: http://localhost:5000
+  studentId: "1"
+  newUsn: 4SF23CS100

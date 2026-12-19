@@ -1,0 +1,31 @@
+$kind: http-request
+description: 4SF23CS001 belongs to a seeded student, so this should be rejected with 409.
+url: "{{baseUrl}}/api/students"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Copy Cat",
+      "usn": "4SF23CS001",
+      "branch": "CSE",
+      "semester": 3
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 409", function () {
+          pm.response.to.have.status(409);
+      });
+      pm.test("data is null and error has a message", function () {
+          const body = pm.response.json();
+          pm.expect(body.data).to.be.null;
+          pm.expect(body.error).to.be.a("string").and.not.be.empty;
+      });
+      pm.test("error says the USN already exists", function () {
+          pm.expect(pm.response.json().error).to.eql("USN already exists");
+      });
+    language: text/javascript
+order: 10000
