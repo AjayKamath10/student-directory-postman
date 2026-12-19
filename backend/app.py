@@ -7,9 +7,11 @@ Every response has the same shape:
 
 import logging
 import os
+import sqlite3
 
 from flask import Flask, jsonify, request
 from flask_cors import CORS
+from werkzeug.exceptions import HTTPException
 
 from db import close_db, get_db, init_db
 
@@ -90,7 +92,7 @@ def health():
 
 @app.get("/api/students")
 def list_students():
-    branch = request.form.get("branch")
+    branch = (request.args.get("branch") or "").strip()
     db = get_db()
     if branch:
         rows = db.execute(
@@ -121,11 +123,15 @@ def create_student():
         return fail(error, 400)
 
     db = get_db()
-    cursor = db.execute(
-        "INSERT INTO students (name, usn, branch, semester) VALUES (?, ?, ?, ?)",
-        (student["name"], student["usn"], student["branch"], student["semester"]),
-    )
-    db.commit()
+    try:
+        cursor = db.execute(
+            "INSERT INTO students (name, usn, branch, semester) VALUES (?, ?, ?, ?)",
+            (student["name"], student["usn"], student["branch"], student["semester"]),
+        )
+        db.commit()
+    except sqlite3.IntegrityError:
+        db.rollback()
+        return fail("USN already exists", 409)
     return ok(row_to_dict(find_student(cursor.lastrowid)), 201)
 
 
@@ -154,11 +160,15 @@ def update_student(student_id):
         return fail(error, 400)
 
     db = get_db()
-    db.execute(
-        "UPDATE students SET name = ?, usn = ?, branch = ?, semester = ? WHERE id = ?",
-        (student["name"], student["usn"], student["branch"], student["semester"], student_id),
-    )
-    db.commit()
+    try:
+        db.execute(
+            "UPDATE students SET name = ?, usn = ?, branch = ?, semester = ? WHERE id = ?",
+            (student["name"], student["usn"], student["branch"], student["semester"], student_id),
+        )
+        db.commit()
+    except sqlite3.IntegrityError:
+        db.rollback()
+        return fail("USN already exists", 409)
     return ok(row_to_dict(find_student(student_id)))
 
 
@@ -181,6 +191,13 @@ def not_found(e):
 @app.errorhandler(405)
 def method_not_allowed(e):
     return fail("Method not allowed", 405)
+
+
+@app.errorhandler(Exception)
+def handle_unexpected_error(e):
+    if isinstance(e, HTTPException):
+        return fail(e.description, e.code or 500)
+    return fail("Internal server error", 500)
 
 
 if __name__ == "__main__":
