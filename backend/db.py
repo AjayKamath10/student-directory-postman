@@ -33,8 +33,11 @@ def close_db(exception=None):
 
 
 def init_db():
-    """Create the students table and add sample rows if it is empty."""
+    """Seed a newly created table once. An intentionally empty directory stays empty."""
     conn = sqlite3.connect(DB_PATH)
+    existing_table = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'students'"
+    ).fetchone()
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS students (
@@ -46,8 +49,7 @@ def init_db():
         )
         """
     )
-    count = conn.execute("SELECT COUNT(*) FROM students").fetchone()[0]
-    if count == 0:
+    if existing_table is None:
         conn.executemany(
             "INSERT INTO students (name, usn, branch, semester) VALUES (?, ?, ?, ?)",
             SAMPLE_STUDENTS,

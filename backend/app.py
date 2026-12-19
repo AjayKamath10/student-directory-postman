@@ -7,14 +7,12 @@ Every response has the same shape:
 
 import logging
 import os
+import sqlite3
 
 from flask import Flask, jsonify, request
 from flask_cors import CORS
 
 from db import close_db, get_db, init_db
-
-# Turn on the deliberate classroom bugs with:  DEMO_BUGS=1  (see DEBUG_EXERCISES.md)
-DEMO_BUGS = os.environ.get("DEMO_BUGS") == "1"
 
 app = Flask(__name__)
 
@@ -45,10 +43,10 @@ def row_to_dict(row):
 
 def clean_student(data):
     """Pick out the fields we care about and tidy them up."""
-    branch = str(data.get("branch") or "").strip()
+    branch = (data.get("branch") or "").strip()
     return {
-        "name": str(data.get("name") or "").strip(),
-        "usn": str(data.get("usn") or "").strip().upper(),
+        "name": data["name"].strip(),
+        "usn": data["usn"].strip().upper(),
         "branch": branch.upper() if branch else None,
         "semester": data.get("semester"),
     }
@@ -56,11 +54,13 @@ def clean_student(data):
 
 def validate_student(student):
     """Return an error message, or None if the student is valid."""
-    if not student["name"]:
-        return "name is required"
-    if not student["usn"]:
-        return "usn is required"
-    semester = student["semester"]
+    for field in ("name", "usn", "branch"):
+        value = student.get(field)
+        if value is not None and not isinstance(value, str):
+            return f"{field} must be a string"
+        if field != "branch" and (value is None or not value.strip()):
+            return f"{field} is required"
+    semester = student.get("semester")
     if semester is not None:
         # bool is a subclass of int in Python, so rule it out explicitly
         if isinstance(semester, bool) or not isinstance(semester, int) or not 1 <= semester <= 8:
@@ -72,7 +72,14 @@ def find_student(student_id):
     return get_db().execute("SELECT * FROM students WHERE id = ?", (student_id,)).fetchone()
 
 
-# ---------- request logging ----------
+# ---------- request handling ----------
+
+@app.before_request
+def check_student_id():
+    # Flask accepts integers larger than SQLite's signed 64-bit row IDs.
+    if request.view_args and request.view_args.get("student_id", 0) > 2**63 - 1:
+        return fail("Student not found", 404)
+
 
 @app.after_request
 def log_request(response):
@@ -90,7 +97,7 @@ def health():
 
 @app.get("/api/students")
 def list_students():
-    branch = request.form.get("branch")
+    branch = request.args.get("branch", "").strip()
     db = get_db()
     if branch:
         rows = db.execute(
@@ -115,10 +122,10 @@ def create_student():
     if not isinstance(data, dict):
         return fail("Request body must be a JSON object", 400)
 
-    student = clean_student(data)
-    error = validate_student(student)
+    error = validate_student(data)
     if error:
         return fail(error, 400)
+    student = clean_student(data)
 
     db = get_db()
     cursor = db.execute(
@@ -141,17 +148,15 @@ def update_student(student_id):
 
     # Start from the saved student and overwrite only the fields that were sent.
     fields = ["name", "usn", "branch", "semester"]
-    if DEMO_BUGS:
-        fields = ["name", "usn", "branch"]  # DEMO BUG 1: semester is never copied
     merged = row_to_dict(row)
     for field in fields:
         if field in data:
             merged[field] = data[field]
 
-    student = clean_student(merged)
-    error = validate_student(student)
+    error = validate_student(merged)
     if error:
         return fail(error, 400)
+    student = clean_student(merged)
 
     db = get_db()
     db.execute(
@@ -167,9 +172,23 @@ def delete_student(student_id):
     db = get_db()
     cursor = db.execute("DELETE FROM students WHERE id = ?", (student_id,))
     db.commit()
-    if cursor.rowcount == 0 and not DEMO_BUGS:  # DEMO BUG 3: skips the 404 check
+    if cursor.rowcount == 0:
         return fail("Student not found", 404)
     return ok({"deleted": student_id})
+
+
+# Let the database enforce uniqueness for both POST and PUT, even with concurrent writes.
+@app.errorhandler(sqlite3.IntegrityError)
+def handle_constraint_error(error):
+    get_db().rollback()
+    if str(error) == "UNIQUE constraint failed: students.usn":
+        return fail("USN already exists", 409)
+    raise error
+
+
+@app.errorhandler(500)
+def internal_error(e):
+    return fail("Internal server error", 500)
 
 
 # Unknown URLs and wrong HTTP methods also get a JSON answer.
@@ -187,6 +206,4 @@ if __name__ == "__main__":
     init_db()
     port = int(os.environ.get("PORT", 5000))
     print(f"Student Directory API running on http://localhost:{port}")
-    if DEMO_BUGS:
-        print("DEMO_BUGS is ON - deliberate bugs are active!")
     app.run(port=port)

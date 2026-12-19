@@ -6,7 +6,8 @@ A tiny full-stack app for learning **how a frontend talks to a backend** and
 - **backend/**: Python Flask REST API + SQLite (built-in `sqlite3` module)
 - **frontend/**: React app (Vite), plain CSS, `fetch` for API calls
 - **postman/**: a ready-made Postman collection with tests
-- **DEBUG_EXERCISES.md**: three bugs you can switch on for practice
+- [Debugging report](DEBUG_REPORT.md) with fixes, examples and test results
+- [Original exercises](DEBUG_EXERCISES.md) for the classroom version
 
 ---
 
@@ -55,10 +56,12 @@ A tiny full-stack app for learning **how a frontend talks to a backend** and
 
 ## 1. Run the backend (terminal 1)
 
+Start both terminals in the parent folder of the cloned repository.
+
 ### Windows (PowerShell)
 
 ```powershell
-cd student-directory\backend
+cd student-directory-postman\backend
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
@@ -74,7 +77,7 @@ python app.py
 ### macOS / Linux
 
 ```bash
-cd student-directory/backend
+cd student-directory-postman/backend
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
@@ -102,16 +105,16 @@ Next time you only need to activate the venv and run `python app.py`.
 ### Windows (PowerShell)
 
 ```powershell
-cd student-directory\frontend
-npm install
+cd student-directory-postman\frontend
+npm ci
 npm run dev
 ```
 
 ### macOS / Linux
 
 ```bash
-cd student-directory/frontend
-npm install
+cd student-directory-postman/frontend
+npm ci
 npm run dev
 ```
 
@@ -125,12 +128,14 @@ copy `.env.example` to `.env` and change `VITE_API_URL`, then restart `npm run d
 ## 3. Use the Postman collection
 
 1. Open Postman and click **Import** (top left).
-2. Choose the file `student-directory/postman/StudentDirectory.postman_collection.json`.
+2. Choose the file `student-directory-postman/postman/StudentDirectory.postman_collection.json`.
 3. The collection **Student Directory** appears in the left sidebar with 15 requests.
 4. Make sure the backend is running, open a request and click **Send**.
 5. Look at the **Test Results** tab under the response to see which checks passed.
 6. To run everything at once: click the `...` next to the collection, choose **Run collection**,
    then **Run Student Directory**. Requests run in order 01 to 15.
+
+Run request 04 before 05, 10, 11, 12 or 14. Request 14 deletes the test record and resets the variables.
 
 Collection variables (click the collection, then the **Variables** tab):
 
@@ -157,10 +162,12 @@ Every response is JSON with the same shape:
 | GET | `/api/students` (optional `?branch=CSE`) | - | 200 list | - |
 | GET | `/api/students/<id>` | - | 200 student | 404 |
 | POST | `/api/students` | `{"name", "usn", "branch", "semester"}` | 201 new student | 400, 409 |
-| PUT | `/api/students/<id>` | any of the fields above | 200 updated student | 400, 404 |
+| PUT | `/api/students/<id>` | any of the fields above | 200 updated student | 400, 404, 409 |
 | DELETE | `/api/students/<id>` | - | 200 | 404 |
 
-Rules: `name` and `usn` are required, `usn` must be unique, `semester` must be a whole number from 1 to 8.
+`name` and `usn` must be nonblank strings. USNs are trimmed, uppercased and unique.
+`branch` accepts a string or null. `semester` accepts an integer from 1 to 8 or null.
+Omitting a field on PUT keeps its saved value. Sending null clears an optional field.
 
 Example body for POST:
 
@@ -173,9 +180,10 @@ Example body for POST:
 ## Project structure
 
 ```
-student-directory/
+student-directory-postman/
 ├── backend/
 │   ├── app.py              # Flask app: routes, validation, logging, CORS
+│   ├── test_app.py         # API regression tests using temporary databases
 │   ├── db.py               # SQLite connection, table creation, sample data
 │   ├── requirements.txt
 │   └── students.db         # created on first run (not in git)
@@ -194,16 +202,21 @@ student-directory/
 │           └── StudentTable.jsx        # table + loading / empty / error states
 ├── postman/
 │   └── StudentDirectory.postman_collection.json
+├── DEBUG_REPORT.md
 ├── DEBUG_EXERCISES.md
 └── README.md
 ```
 
 ---
 
-## Practice bugs
+## Verify the fixes
 
-See **DEBUG_EXERCISES.md**. Start the backend and/or frontend with `DEMO_BUGS=1` to switch on
-three deliberate bugs, then track them down with browser DevTools and Postman.
+With the backend environment active, run `python -m unittest -v` in `backend/`.
+Run `npm run build` in `frontend/`. Stop the dev server before running `npm run preview`
+because both use the allowed browser origin `http://localhost:5173`.
+
+The fixed version ignores `DEMO_BUGS`. See the [debugging report](DEBUG_REPORT.md)
+for before and after results and the [original exercises](DEBUG_EXERCISES.md) for practice.
 
 ---
 
@@ -216,4 +229,4 @@ three deliberate bugs, then track them down with browser DevTools and Postman.
 | `npm run dev` says port 5173 is in use | Another app is using it. Stop it; the port is fixed because of the CORS rule. |
 | Port 5000 already in use (often on macOS) | On macOS, turn off **System Settings > General > AirDrop & Handoff > AirPlay Receiver**. Or run the backend on another port (`PORT=5001 python app.py`, or `$env:PORT="5001"; python app.py` in PowerShell) and set `VITE_API_URL=http://localhost:5001` in `frontend/.env` and `baseUrl` in Postman. |
 | `pip install` fails with an SSL certificate error (college/company network) | Try `pip install --use-feature=truststore -r requirements.txt`. |
-| Want the 5 sample students back | Stop the backend, delete `backend/students.db`, start it again. |
+| Want the 5 sample students back | Stop the backend, back up and rename `backend/students.db`, start it again. |

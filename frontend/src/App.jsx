@@ -9,47 +9,60 @@ function App() {
   const [branch, setBranch] = useState(""); // "" means all branches
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [deleteError, setDeleteError] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [pending, setPending] = useState(null);
   const [editingStudent, setEditingStudent] = useState(null); // null = adding a new one
 
-  // Ask the API for the students (filtered by branch if one is chosen).
-  async function loadStudents() {
+  // Ignore older responses if the filter changes or a write triggers a refresh.
+  useEffect(() => {
+    let current = true;
     setLoading(true);
     setError("");
-    try {
-      const data = await getStudents(branch);
-      setStudents(data);
-    } catch (err) {
-      setError(err.message);
-      setStudents([]);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  // Load when the page opens and every time the branch filter changes.
-  useEffect(() => {
-    loadStudents();
-  }, [branch]);
+    getStudents(branch)
+      .then((data) => {
+        if (current) setStudents(data);
+      })
+      .catch((err) => {
+        if (current) setError(err.message);
+      })
+      .finally(() => {
+        if (current) setLoading(false);
+      });
+    return () => {
+      current = false;
+    };
+  }, [branch, revision]);
 
   // Called by the form. If this throws, the form shows the error message.
   async function handleSave(student) {
-    if (editingStudent) {
-      await updateStudent(editingStudent.id, student);
-      setEditingStudent(null);
-    } else {
-      await createStudent(student);
+    setPending("save");
+    try {
+      if (editingStudent) {
+        await updateStudent(editingStudent.id, student);
+        setEditingStudent(null);
+      } else {
+        await createStudent(student);
+      }
+      setDeleteError("");
+      setRevision((value) => value + 1);
+    } finally {
+      setPending(null);
     }
-    loadStudents();
   }
 
   async function handleDelete(student) {
     if (!window.confirm(`Delete ${student.name} (${student.usn})?`)) return;
+    setPending("delete");
     try {
       await deleteStudent(student.id);
-      if (editingStudent && editingStudent.id === student.id) setEditingStudent(null);
-      loadStudents();
+      setEditingStudent((editing) => (editing?.id === student.id ? null : editing));
+      setDeleteError("");
     } catch (err) {
-      setError(err.message);
+      setDeleteError(err.message);
+    } finally {
+      setPending(null);
+      setRevision((value) => value + 1);
     }
   }
 
@@ -66,7 +79,10 @@ function App() {
             <h2>Students</h2>
             <label className="filter">
               Branch:
-              <select value={branch} onChange={(e) => setBranch(e.target.value)}>
+              <select value={branch} onChange={(e) => {
+                setBranch(e.target.value);
+                setDeleteError("");
+              }}>
                 <option value="">All</option>
                 {BRANCHES.map((b) => (
                   <option key={b} value={b}>
@@ -77,8 +93,10 @@ function App() {
             </label>
           </div>
 
+          {deleteError && <p className="error" role="alert">{deleteError}</p>}
           <StudentTable
             students={students}
+            disabled={pending !== null}
             loading={loading}
             error={error}
             onEdit={setEditingStudent}
@@ -87,6 +105,8 @@ function App() {
         </section>
 
         <StudentForm
+          key={editingStudent?.id ?? "new"}
+          pending={pending}
           editingStudent={editingStudent}
           onSave={handleSave}
           onCancel={() => setEditingStudent(null)}

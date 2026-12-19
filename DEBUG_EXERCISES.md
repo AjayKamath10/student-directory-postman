@@ -1,4 +1,10 @@
-# Debugging Exercises
+# Debugging exercises for the original classroom version
+
+> These exercises describe commit `675392a`. The corrected app ignores `DEMO_BUGS`.
+> See the [debugging report](DEBUG_REPORT.md) for the working version.
+> To practice on the original code without overwriting the fixes, run
+> `git worktree add --detach ../student-directory 675392a` from the repository root.
+> Follow the instructions below only in that separate copy with disposable sample data.
 
 Three deliberate bugs are built into the app. They are **off by default** and switch on
 with the environment variable `DEMO_BUGS=1`.

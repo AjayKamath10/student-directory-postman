@@ -1,5 +1,5 @@
 // Shows the list of students, or a loading / empty / error message.
-function StudentTable({ students, loading, error, onEdit, onDelete }) {
+function StudentTable({ students, loading, error, disabled, onEdit, onDelete }) {
   if (loading) return <p className="status">Loading students...</p>;
   if (error) return <p className="error">{error}</p>;
   if (students.length === 0) return <p className="status">No students found.</p>;
@@ -25,10 +25,10 @@ function StudentTable({ students, loading, error, onEdit, onDelete }) {
             <td>{s.branch ?? "-"}</td>
             <td>{s.semester ?? "-"}</td>
             <td className="actions">
-              <button className="secondary" onClick={() => onEdit(s)}>
+              <button className="secondary" disabled={disabled} onClick={() => onEdit(s)}>
                 Edit
               </button>
-              <button className="danger" onClick={() => onDelete(s)}>
+              <button className="danger" disabled={disabled} onClick={() => onDelete(s)}>
                 Delete
               </button>
             </td>

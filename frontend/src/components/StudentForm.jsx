@@ -1,8 +1,5 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { BRANCHES } from "../constants.js";
-
-// Turn on the deliberate classroom bugs with DEMO_BUGS=1 (see DEBUG_EXERCISES.md)
-const DEMO_BUGS = import.meta.env.DEMO_BUGS === "1";
 
 const EMPTY_FORM = { name: "", usn: "", branch: "", semester: "" };
 
@@ -19,26 +16,20 @@ function toFormValues(student) {
 
 // Add / edit form. There is no browser-side validation on purpose,
 // so you can see the API's own error messages under the form.
-function StudentForm({ editingStudent, onSave, onCancel }) {
-  const [form, setForm] = useState(EMPTY_FORM);
+function StudentForm({ editingStudent, pending, onSave, onCancel }) {
+  // App keys this form by student ID so the first render has the correct values.
+  const [form, setForm] = useState(() => toFormValues(editingStudent));
   const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  // When a different student is picked for editing, fill the form with it.
-  useEffect(() => {
-    setForm(toFormValues(editingStudent));
-    setError("");
-  }, [editingStudent]);
+  const disabled = Boolean(pending);
 
   function handleChange(event) {
     const { name, value } = event.target;
-    setForm({ ...form, [name]: value });
+    setForm((previous) => ({ ...previous, [name]: value }));
   }
 
   async function handleSubmit(event) {
     event.preventDefault(); // stop the browser from reloading the page
     setError("");
-    setSaving(true);
 
     // The JSON body that will be sent to the API
     const student = {
@@ -47,19 +38,12 @@ function StudentForm({ editingStudent, onSave, onCancel }) {
       branch: form.branch || null,
       semester: form.semester === "" ? null : Number(form.semester),
     };
-    if (DEMO_BUGS) {
-      // DEMO BUG 2: sends "Name" (capital N) instead of "name"
-      student.Name = student.name;
-      delete student.name;
-    }
 
     try {
       await onSave(student);
       setForm(EMPTY_FORM);
     } catch (err) {
       setError(err.message); // show the API's error message under the form
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -69,18 +53,21 @@ function StudentForm({ editingStudent, onSave, onCancel }) {
 
       <label>
         Name
-        <input name="name" value={form.name} onChange={handleChange} placeholder="Aarav Sharma" />
+        <input disabled={disabled} name="name" value={form.name} onChange={handleChange} placeholder="Aarav Sharma" />
       </label>
 
       <label>
         USN
-        <input name="usn" value={form.usn} onChange={handleChange} placeholder="4SF23CS001" />
+        <input disabled={disabled} name="usn" value={form.usn} onChange={handleChange} placeholder="4SF23CS001" />
       </label>
 
       <label>
         Branch
-        <select name="branch" value={form.branch} onChange={handleChange}>
+        <select disabled={disabled} name="branch" value={form.branch} onChange={handleChange}>
           <option value="">-- choose --</option>
+          {form.branch && !BRANCHES.includes(form.branch) && (
+            <option value={form.branch}>{form.branch}</option>
+          )}
           {BRANCHES.map((b) => (
             <option key={b} value={b}>
               {b}
@@ -91,15 +78,15 @@ function StudentForm({ editingStudent, onSave, onCancel }) {
 
       <label>
         Semester
-        <input name="semester" type="number" value={form.semester} onChange={handleChange} placeholder="1-8" />
+        <input disabled={disabled} name="semester" type="number" step="any" value={form.semester} onChange={handleChange} placeholder="1-8" />
       </label>
 
       <div className="form-buttons">
-        <button type="submit" disabled={saving}>
-          {saving ? "Saving..." : editingStudent ? "Save changes" : "Add student"}
+        <button type="submit" disabled={disabled}>
+          {pending === "save" ? "Saving..." : editingStudent ? "Save changes" : "Add student"}
         </button>
         {editingStudent && (
-          <button type="button" className="secondary" onClick={onCancel}>
+          <button type="button" className="secondary" disabled={disabled} onClick={onCancel}>
             Cancel
           </button>
         )}
