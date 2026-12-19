@@ -156,8 +156,8 @@ Every response is JSON with the same shape:
 | GET | `/api/health` | - | 200 `"ok"` | - |
 | GET | `/api/students` (optional `?branch=CSE`) | - | 200 list | - |
 | GET | `/api/students/<id>` | - | 200 student | 404 |
-| POST | `/api/students` | `{"name", "usn", "branch", "semester"}` | 201 new student | 400, 409 |
-| PUT | `/api/students/<id>` | any of the fields above | 200 updated student | 400, 404 |
+| POST | `/api/students` | `{"name", "usn", "branch", "semester"}` | 201 new student | 400, 409 duplicate USN |
+| PUT | `/api/students/<id>` | any of the fields above | 200 updated student | 400, 404, 409 duplicate USN |
 | DELETE | `/api/students/<id>` | - | 200 | 404 |
 
 Rules: `name` and `usn` are required, `usn` must be unique, `semester` must be a whole number from 1 to 8.
