@@ -16,6 +16,7 @@ from db import close_db, get_db, init_db
 
 # Turn on the deliberate classroom bugs with:  DEMO_BUGS=1  (see DEBUG_EXERCISES.md)
 DEMO_BUGS = os.environ.get("DEMO_BUGS") == "1"
+ALLOWED_BRANCHES = {"CSE", "ISE", "ECE", "EEE", "ME", "CV"}
 
 app = Flask(__name__)
 
@@ -41,7 +42,12 @@ def fail(message, status):
 
 def row_to_dict(row):
     """Convert a sqlite3.Row into a normal dict so jsonify can handle it."""
-    return dict(row)
+    result = dict(row)
+    branch = result.get("branch")
+    if branch is not None:
+        normalized = str(branch).strip().upper()
+        result["branch"] = normalized or None
+    return result
 
 
 def clean_student(data):
@@ -61,6 +67,8 @@ def validate_student(student):
         return "name is required"
     if not student["usn"]:
         return "usn is required"
+    if student["branch"] is not None and student["branch"] not in ALLOWED_BRANCHES:
+        return "branch must be one of " + ", ".join(sorted(ALLOWED_BRANCHES))
     semester = student["semester"]
     if semester is not None:
         # bool is a subclass of int in Python, so rule it out explicitly
@@ -91,11 +99,19 @@ def health():
 
 @app.get("/api/students")
 def list_students():
-    branch = request.args.get("branch")
+    branch_param = request.args.get("branch")
+    branch = str(branch_param).strip().upper() if branch_param is not None else ""
     db = get_db()
+    if branch and branch not in ALLOWED_BRANCHES:
+        return fail("branch must be one of " + ", ".join(sorted(ALLOWED_BRANCHES)), 400)
     if branch:
         rows = db.execute(
-            "SELECT * FROM students WHERE branch = ? ORDER BY id", (branch.upper(),)
+            """
+            SELECT * FROM students
+            WHERE UPPER(TRIM(branch)) = ?
+            ORDER BY id
+            """,
+            (branch,),
         ).fetchall()
     else:
         rows = db.execute("SELECT * FROM students ORDER BY id").fetchall()
@@ -127,9 +143,13 @@ def create_student():
             "INSERT INTO students (name, usn, branch, semester) VALUES (?, ?, ?, ?)",
             (student["name"], student["usn"], student["branch"], student["semester"]),
         )
-        db.commit()
-    except sqlite3.IntegrityError:
-        return fail("USN already exists", 409)
+
+    except sqlite3.IntegrityError as exc:
+        db.rollback()
+        if "students.usn" in str(exc):
+            return fail("USN already exists", 409)
+        return fail("Student could not be created", 400)
+    db.commit()
     return ok(row_to_dict(find_student(cursor.lastrowid)), 201)
 
 
@@ -163,9 +183,14 @@ def update_student(student_id):
             "UPDATE students SET name = ?, usn = ?, branch = ?, semester = ? WHERE id = ?",
             (student["name"], student["usn"], student["branch"], student["semester"], student_id),
         )
-        db.commit()
-    except sqlite3.IntegrityError:
-        return fail("USN already exists", 409)
+
+    except sqlite3.IntegrityError as exc:
+        db.rollback()
+        if "students.usn" in str(exc):
+            return fail("USN already exists", 409)
+        return fail("Student could not be updated", 400)
+    db.commit()
+
     return ok(row_to_dict(find_student(student_id)))
 
 

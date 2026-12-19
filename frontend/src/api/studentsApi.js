@@ -37,7 +37,8 @@ async function request(path, options = {}) {
 
 // GET /api/students  or  GET /api/students?branch=CSE
 export function getStudents(branch) {
-  const query = branch ? `?branch=${encodeURIComponent(branch)}` : "";
+  const normalizedBranch = typeof branch === "string" ? branch.trim().toUpperCase() : "";
+  const query = normalizedBranch ? `?branch=${encodeURIComponent(normalizedBranch)}` : "";
   return request(`/api/students${query}`);
 }
 
