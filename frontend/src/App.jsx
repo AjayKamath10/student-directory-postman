@@ -33,18 +33,6 @@ function App() {
 
   // Called by the form. If this throws, the form shows the error message.
   async function handleSave(student) {
-    const normalizedUsn = student.usn.trim().toUpperCase();
-    const allStudents = await getStudents();
-    const duplicate = allStudents.some(
-      (existing) =>
-        existing.id !== (editingStudent && editingStudent.id) &&
-        existing.usn.trim().toUpperCase() === normalizedUsn
-    );
-    if (duplicate) {
-      throw new Error("USN already exists");
-    }
-
-    student.usn = normalizedUsn;
     if (editingStudent) {
       await updateStudent(editingStudent.id, student);
       setEditingStudent(null);
