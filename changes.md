@@ -1,148 +1,175 @@
 # Repository Change Record
 
-This file documents the source changes made during the repository audit.
+This record describes the fixes committed to `main`.
+
+## Commit summary
+
+- `caa46e6` - fixed branch-filter normalization.
+- `277b99b` - handled SQLite integrity conflicts.
+- `9e164ee` - documented branch-filter and conflict behavior.
 
 ## `backend/app.py`
 
-### Added
+### Commit `caa46e6`: branch filtering and normalization
 
-- **Line 10:** `import sqlite3`
-  - Added to catch SQLite integrity violations and map duplicate USNs to controlled API responses.
-- **Line 19:** `ALLOWED_BRANCHES = {"CSE", "ISE", "ECE", "EEE", "ME", "CV"}`
-  - Defines the branch codes accepted by filtering and student validation.
-- **Lines 43-49:** the `row_to_dict` normalization block:
-  ```python
-  result = dict(row)
-  branch = result.get("branch")
-  if branch is not None:
-      normalized = str(branch).strip().upper()
-      result["branch"] = normalized or None
-  return result
-  ```
-  - Normalizes branch values in API responses when source database values have inconsistent case or surrounding whitespace.
-- **Lines 67-68:** branch allow-list validation:
-  ```python
-  if student["branch"] is not None and student["branch"] not in ALLOWED_BRANCHES:
-      return "branch must be one of " + ", ".join(sorted(ALLOWED_BRANCHES))
-  ```
-  - Rejects unsupported branch values.
-- **Lines 102-106:** query-parameter branch handling and validation:
+#### Added
+
+- `import sqlite3`
+- `ALLOWED_BRANCHES = {"CSE", "ISE", "ECE", "EEE", "ME", "CV"}`
+- Branch allow-list validation in `validate_student`.
+- Branch normalization in `row_to_dict`.
+- Query-string handling in `list_students`:
   ```python
   branch_param = request.args.get("branch")
   branch = str(branch_param).strip().upper() if branch_param is not None else ""
-  db = get_db()
+  ```
+- Invalid-branch handling:
+  ```python
   if branch and branch not in ALLOWED_BRANCHES:
       return fail("branch must be one of " + ", ".join(sorted(ALLOWED_BRANCHES)), 400)
   ```
-  - Reads GET query parameters, normalizes the value, and rejects invalid non-empty values.
-- **Lines 108-114:** normalized SQL matching:
-  ```python
-  rows = db.execute(
-      """
-      SELECT * FROM students
-      WHERE UPPER(TRIM(branch)) = ?
-      ORDER BY id
-      """,
-      (branch,),
-  ).fetchall()
+- Case-insensitive, whitespace-tolerant SQL filtering:
+  ```sql
+  WHERE UPPER(TRIM(branch)) = ?
   ```
-  - Handles case and surrounding whitespace in stored branch values.
-- **Lines 141-153:** create-insert `try`/`except sqlite3.IntegrityError` handling:
-  ```python
-  try:
-      cursor = db.execute(
-          "INSERT INTO students (name, usn, branch, semester) VALUES (?, ?, ?, ?)",
-          (student["name"], student["usn"], student["branch"], student["semester"]),
-      )
-  except sqlite3.IntegrityError as exc:
-      db.rollback()
-      if "students.usn" in str(exc):
-          return fail("USN already exists", 409)
-      return fail("Student could not be created", 400)
-  ```
-  - Maps duplicate USNs and other integrity failures to JSON 409/400 responses instead of unhandled 500 responses.
-- **Lines 180-192:** equivalent update `try`/`except sqlite3.IntegrityError` handling:
-  - Maps duplicate or otherwise-invalid update attempts to controlled JSON responses.
 
-### Removed
+#### Removed or replaced
 
-- Removed `return dict(row)` as the complete `row_to_dict` implementation.
-  - Replaced it with normalization logic so the function can return a dict and consistently format branch values.
-- Removed the create route's direct, unguarded `db.execute(...)` block.
-  - Replaced it with integrity-aware handling.
-- Removed the update route's direct, unguarded `db.execute(...)` block.
-  - Replaced it with integrity-aware handling.
-- In `list_students`, removed:
+- Removed:
   ```python
   branch = request.form.get("branch")
   ```
-  - This read GET/POST form data rather than URL query parameters.
-- Removed the previous filter SQL:
+- Replaced the exact-match SQL:
   ```python
   "SELECT * FROM students WHERE branch = ? ORDER BY id", (branch.upper(),)
   ```
-  - Replaced it with normalized database matching.
+  with normalized `UPPER(TRIM(branch))` matching.
 
-### Why
+#### Why
 
-- The branch filter did not work because `request.form` is not used to read `GET ?branch=...` parameters.
-- Normalization supports case-insensitive and whitespace-tolerant filtering.
-- Empty values naturally fall through to the all-students query.
-- Invalid non-empty branches receive a controlled 400 response.
-- SQLite integrity errors now produce useful, consistent API errors.
+`request.form` does not read URL query parameters for a GET request, so
+`GET /api/students?branch=CSE` did not reach the filter logic correctly. The
+new code reads `request.args`, normalizes the requested value, validates it,
+and compares it against normalized database values.
 
-No existing `DEMO_BUGS` update/delete exercise branches were removed or altered.
+An empty or whitespace-only branch is treated as no filter and returns all
+students. Lowercase and padded values are supported. Unsupported non-empty
+branch values return 400.
+
+### Commit `277b99b`: SQLite integrity handling
+
+#### Added
+
+- Wrapped create and update database writes in `try/except
+  sqlite3.IntegrityError`.
+- Called `db.rollback()` after integrity failures.
+- Returned `409` with `{"data": null, "error": "USN already exists"}` when
+  the integrity error identifies `students.usn`.
+- Returned controlled `400` JSON responses for other integrity failures.
+
+Create and update both use the same conflict-response pattern:
+
+```python
+except sqlite3.IntegrityError as exc:
+    db.rollback()
+    if "students.usn" in str(exc):
+        return fail("USN already exists", 409)
+    return fail("Student could not be created", 400)
+```
+
+The update variant uses `"Student could not be updated"` for its generic
+400 response.
+
+#### Removed or replaced
+
+- Replaced unguarded create and update `db.execute(...)` calls with
+  integrity-aware write blocks.
+- Replaced uncaught SQLite integrity exceptions that could become 500
+  responses with controlled JSON error responses.
+
+#### Why
+
+The USN column is unique. Duplicate create or update attempts previously
+propagate as SQLite integrity errors instead of producing an expected conflict
+response.
+
+### Response normalization
+
+`row_to_dict` was updated to normalize non-null branch values to trimmed
+uppercase and convert an empty normalized value to `null`.
+
+Previously:
+
+```python
+return dict(row)
+```
+
+This could expose inconsistent branch formatting from legacy/manual database
+values. The replacement builds a dict, normalizes `branch`, and returns it.
+
+Branch allow-list validation was also added to student create/update paths.
 
 ## `frontend/src/api/studentsApi.js`
 
-### Removed
+### Commit `caa46e6`
+
+#### Removed
 
 ```javascript
 const query = branch ? `?branch=${encodeURIComponent(branch)}` : "";
 ```
 
-This passed potentially untrimmed or mixed-case branch values directly to the URL.
-
-### Added
+#### Added
 
 ```javascript
-const normalizedBranch = typeof branch === "string" ? branch.trim().toUpperCase() : "";
-const query = normalizedBranch ? `?branch=${encodeURIComponent(normalizedBranch)}` : "";
+const normalizedBranch =
+  typeof branch === "string" ? branch.trim().toUpperCase() : "";
+const query = normalizedBranch
+  ? `?branch=${encodeURIComponent(normalizedBranch)}`
+  : "";
 ```
 
-- Ensures `getStudents` trims and uppercases string branch values.
-- Omits the query parameter for empty/whitespace-only values.
-- Keeps URL encoding for the resulting branch parameter.
+#### Why
 
-### Why
-
-- The frontend and backend now apply the same normalization, while the backend remains independently tolerant for direct Postman/API calls.
+The frontend now trims and uppercases branch values before constructing the
+request URL and omits the parameter for empty or whitespace-only values.
+URL encoding remains in place for the encoded query parameter. The backend
+independently repeats normalization so direct API/Postman requests are also
+tolerant.
 
 ## `README.md`
 
-### Removed
+### Commit `9e164ee`
 
-- GET students error column `-`
-- PUT student error column `400, 404`
+#### Removed
 
-### Added
+- The GET student-list error entry of `-` was replaced.
+- The PUT error entry of `400, 404` was replaced.
 
-- GET students error entry changed to `400 invalid branch`.
-- PUT error entry changed to `400, 404, 409`.
-- The POST row was not changed.
-- Added branch rules:
-  - Optional values are restricted to `CSE`, `ISE`, `ECE`, `EEE`, `ME`, or `CV`.
-  - Filtering is case-insensitive and ignores surrounding whitespace.
-  - Empty/whitespace-only query values reset the filter.
+#### Added
 
-### Why
+- GET student-list errors document `400 invalid branch`.
+- PUT errors document `400, 404, 409`.
+- API rules document supported branches:
+  `CSE`, `ISE`, `ECE`, `EEE`, `ME`, `CV`.
+- API rules document case-insensitive, whitespace-tolerant filtering.
+- API rules document that empty/whitespace-only branch query values reset the
+  filter.
 
-- Keeps the API reference aligned with implemented validation and error behavior.
+#### Why
 
-## `frontend/index.html`
-
-No changes were made to this file. It was tagged in the request, but the audit and fix did not require an edit.
+The API reference should match implemented validation and conflict/status
+responses.
 
 ## `changes.md`
 
-This file was added to record the changed files, exact removals/additions, and reasons.
+This file was added as part of `caa46e6` and later rewritten to accurately
+describe the committed changes and avoid line-number claims that become stale
+as code changes.
+
+This rewrite itself is intended to be committed as a follow-up documentation
+change.
+
+## Files not changed
+
+`frontend/index.html` was tagged during the audit but was not modified.
