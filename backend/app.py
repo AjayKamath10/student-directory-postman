@@ -90,7 +90,7 @@ def health():
 
 @app.get("/api/students")
 def list_students():
-    branch = request.form.get("branch")
+    branch = request.args.get("branch")
     db = get_db()
     if branch:
         rows = db.execute(
