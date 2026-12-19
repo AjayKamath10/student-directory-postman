@@ -47,11 +47,6 @@ function StudentForm({ editingStudent, onSave, onCancel }) {
       branch: form.branch || null,
       semester: form.semester === "" ? null : Number(form.semester),
     };
-    if (DEMO_BUGS) {
-      // DEMO BUG 2: sends "Name" (capital N) instead of "name"
-      student.Name = student.name;
-      delete student.name;
-    }
 
     try {
       await onSave(student);

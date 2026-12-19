@@ -20,7 +20,7 @@ DEMO_BUGS = os.environ.get("DEMO_BUGS") == "1"
 app = Flask(__name__)
 
 # Only the React dev server is allowed to call this API from a browser.
-CORS(app, origins=["http://localhost:5173"])
+CORS(app, origins=["http://localhost:5173", "http://localhost:5174"])
 
 # Close the database connection after every request.
 app.teardown_appcontext(close_db)
@@ -145,8 +145,6 @@ def update_student(student_id):
 
     # Start from the saved student and overwrite only the fields that were sent.
     fields = ["name", "usn", "branch", "semester"]
-    if DEMO_BUGS:
-        fields = ["name", "usn", "branch"]  # DEMO BUG 1: semester is never copied
     merged = row_to_dict(row)
     for field in fields:
         if field in data:
@@ -174,7 +172,7 @@ def delete_student(student_id):
     db = get_db()
     cursor = db.execute("DELETE FROM students WHERE id = ?", (student_id,))
     db.commit()
-    if cursor.rowcount == 0 and not DEMO_BUGS:  # DEMO BUG 3: skips the 404 check
+    if cursor.rowcount == 0:
         return fail("Student not found", 404)
     return ok({"deleted": student_id})
 
