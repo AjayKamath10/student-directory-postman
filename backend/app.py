@@ -127,9 +127,9 @@ def create_student():
             "INSERT INTO students (name, usn, branch, semester) VALUES (?, ?, ?, ?)",
             (student["name"], student["usn"], student["branch"], student["semester"]),
         )
+        db.commit()
     except sqlite3.IntegrityError:
         return fail("USN already exists", 409)
-    db.commit()
     return ok(row_to_dict(find_student(cursor.lastrowid)), 201)
 
 
@@ -161,9 +161,9 @@ def update_student(student_id):
             "UPDATE students SET name = ?, usn = ?, branch = ?, semester = ? WHERE id = ?",
             (student["name"], student["usn"], student["branch"], student["semester"], student_id),
         )
+        db.commit()
     except sqlite3.IntegrityError:
         return fail("USN already exists", 409)
-    db.commit()
     return ok(row_to_dict(find_student(student_id)))
 
 
