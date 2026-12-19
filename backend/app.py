@@ -7,6 +7,7 @@ Every response has the same shape:
 
 import logging
 import os
+import sqlite3
 
 from flask import Flask, jsonify, request
 from flask_cors import CORS
@@ -137,10 +138,16 @@ def create_student():
         return fail(error, 400)
 
     db = get_db()
-    cursor = db.execute(
-        "INSERT INTO students (name, usn, branch, semester) VALUES (?, ?, ?, ?)",
-        (student["name"], student["usn"], student["branch"], student["semester"]),
-    )
+    try:
+        cursor = db.execute(
+            "INSERT INTO students (name, usn, branch, semester) VALUES (?, ?, ?, ?)",
+            (student["name"], student["usn"], student["branch"], student["semester"]),
+        )
+    except sqlite3.IntegrityError as exc:
+        db.rollback()
+        if "students.usn" in str(exc):
+            return fail("USN already exists", 409)
+        return fail("Student could not be created", 400)
     db.commit()
     return ok(row_to_dict(find_student(cursor.lastrowid)), 201)
 
@@ -170,10 +177,16 @@ def update_student(student_id):
         return fail(error, 400)
 
     db = get_db()
-    db.execute(
-        "UPDATE students SET name = ?, usn = ?, branch = ?, semester = ? WHERE id = ?",
-        (student["name"], student["usn"], student["branch"], student["semester"], student_id),
-    )
+    try:
+        db.execute(
+            "UPDATE students SET name = ?, usn = ?, branch = ?, semester = ? WHERE id = ?",
+            (student["name"], student["usn"], student["branch"], student["semester"], student_id),
+        )
+    except sqlite3.IntegrityError as exc:
+        db.rollback()
+        if "students.usn" in str(exc):
+            return fail("USN already exists", 409)
+        return fail("Student could not be updated", 400)
     db.commit()
     return ok(row_to_dict(find_student(student_id)))
 
