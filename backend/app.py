@@ -7,6 +7,7 @@ Every response has the same shape:
 
 import logging
 import os
+import sqlite3
 
 from flask import Flask, jsonify, request
 from flask_cors import CORS
@@ -90,7 +91,7 @@ def health():
 
 @app.get("/api/students")
 def list_students():
-    branch = request.form.get("branch")
+    branch = request.args.get("branch")
     db = get_db()
     if branch:
         rows = db.execute(
@@ -121,10 +122,13 @@ def create_student():
         return fail(error, 400)
 
     db = get_db()
-    cursor = db.execute(
-        "INSERT INTO students (name, usn, branch, semester) VALUES (?, ?, ?, ?)",
-        (student["name"], student["usn"], student["branch"], student["semester"]),
-    )
+    try:
+        cursor = db.execute(
+            "INSERT INTO students (name, usn, branch, semester) VALUES (?, ?, ?, ?)",
+            (student["name"], student["usn"], student["branch"], student["semester"]),
+        )
+    except sqlite3.IntegrityError:
+        return fail("USN already exists", 409)
     db.commit()
     return ok(row_to_dict(find_student(cursor.lastrowid)), 201)
 
@@ -141,8 +145,6 @@ def update_student(student_id):
 
     # Start from the saved student and overwrite only the fields that were sent.
     fields = ["name", "usn", "branch", "semester"]
-    if DEMO_BUGS:
-        fields = ["name", "usn", "branch"]  # DEMO BUG 1: semester is never copied
     merged = row_to_dict(row)
     for field in fields:
         if field in data:
@@ -154,10 +156,13 @@ def update_student(student_id):
         return fail(error, 400)
 
     db = get_db()
-    db.execute(
-        "UPDATE students SET name = ?, usn = ?, branch = ?, semester = ? WHERE id = ?",
-        (student["name"], student["usn"], student["branch"], student["semester"], student_id),
-    )
+    try:
+        db.execute(
+            "UPDATE students SET name = ?, usn = ?, branch = ?, semester = ? WHERE id = ?",
+            (student["name"], student["usn"], student["branch"], student["semester"], student_id),
+        )
+    except sqlite3.IntegrityError:
+        return fail("USN already exists", 409)
     db.commit()
     return ok(row_to_dict(find_student(student_id)))
 
@@ -167,7 +172,7 @@ def delete_student(student_id):
     db = get_db()
     cursor = db.execute("DELETE FROM students WHERE id = ?", (student_id,))
     db.commit()
-    if cursor.rowcount == 0 and not DEMO_BUGS:  # DEMO BUG 3: skips the 404 check
+    if cursor.rowcount == 0:
         return fail("Student not found", 404)
     return ok({"deleted": student_id})
 
