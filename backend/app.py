@@ -7,7 +7,6 @@ Every response has the same shape:
 
 import logging
 import os
-import sqlite3
 
 from flask import Flask, jsonify, request
 from flask_cors import CORS
@@ -91,7 +90,7 @@ def health():
 
 @app.get("/api/students")
 def list_students():
-    branch = request.args.get("branch")
+    branch = request.form.get("branch")
     db = get_db()
     if branch:
         rows = db.execute(
@@ -122,17 +121,11 @@ def create_student():
         return fail(error, 400)
 
     db = get_db()
-    try:
-        cursor = db.execute(
-            "INSERT INTO students (name, usn, branch, semester) VALUES (?, ?, ?, ?)",
-            (student["name"], student["usn"], student["branch"], student["semester"]),
-        )
-        db.commit()
-    except sqlite3.IntegrityError as error:
-        db.rollback()
-        if "UNIQUE constraint failed: students.usn" in str(error):
-            return fail("A student with this USN already exists", 409)
-        return fail("Student data violates a database constraint", 400)
+    cursor = db.execute(
+        "INSERT INTO students (name, usn, branch, semester) VALUES (?, ?, ?, ?)",
+        (student["name"], student["usn"], student["branch"], student["semester"]),
+    )
+    db.commit()
     return ok(row_to_dict(find_student(cursor.lastrowid)), 201)
 
 
@@ -161,17 +154,11 @@ def update_student(student_id):
         return fail(error, 400)
 
     db = get_db()
-    try:
-        db.execute(
-            "UPDATE students SET name = ?, usn = ?, branch = ?, semester = ? WHERE id = ?",
-            (student["name"], student["usn"], student["branch"], student["semester"], student_id),
-        )
-        db.commit()
-    except sqlite3.IntegrityError as error:
-        db.rollback()
-        if "UNIQUE constraint failed: students.usn" in str(error):
-            return fail("A student with this USN already exists", 409)
-        return fail("Student data violates a database constraint", 400)
+    db.execute(
+        "UPDATE students SET name = ?, usn = ?, branch = ?, semester = ? WHERE id = ?",
+        (student["name"], student["usn"], student["branch"], student["semester"], student_id),
+    )
+    db.commit()
     return ok(row_to_dict(find_student(student_id)))
 
 
