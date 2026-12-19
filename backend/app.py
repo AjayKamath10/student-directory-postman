@@ -128,8 +128,10 @@ def create_student():
             (student["name"], student["usn"], student["branch"], student["semester"]),
         )
         db.commit()
-    except sqlite3.IntegrityError:
-        return fail("USN already exists", 409)
+    except sqlite3.IntegrityError as error:
+        if "UNIQUE constraint failed: students.usn" not in str(error):
+            raise
+        return fail("Student already exists", 409)
     return ok(row_to_dict(find_student(cursor.lastrowid)), 201)
 
 
@@ -164,8 +166,10 @@ def update_student(student_id):
             (student["name"], student["usn"], student["branch"], student["semester"], student_id),
         )
         db.commit()
-    except sqlite3.IntegrityError:
-        return fail("USN already exists", 409)
+    except sqlite3.IntegrityError as error:
+        if "UNIQUE constraint failed: students.usn" not in str(error):
+            raise
+        return fail("Student already exists", 409)
     return ok(row_to_dict(find_student(student_id)))
 
 
