@@ -1,0 +1,38 @@
+$kind: http-request
+description: Creates a new student. The pre-request script makes a fresh USN each time ({{newUsn}}) and the test saves the new id into {{studentId}} for the next requests.
+url: "{{baseUrl}}/api/students"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Priya Shetty",
+      "usn": "{{newUsn}}",
+      "branch": "CSE",
+      "semester": 3
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      // Make a unique USN such as 4SF23CS482913 so this request can be sent many times
+      const suffix = Date.now().toString().slice(-6);
+      pm.collectionVariables.set("newUsn", "4SF23CS" + suffix);
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 201", function () {
+          pm.response.to.have.status(201);
+      });
+      pm.test("error is null", function () {
+          pm.expect(pm.response.json().error).to.be.null;
+      });
+      pm.test("student is returned with an id", function () {
+          const student = pm.response.json().data;
+          pm.expect(student.id).to.be.a("number");
+          pm.expect(student.name).to.eql("Priya Shetty");
+          pm.collectionVariables.set("studentId", student.id);
+      });
+    language: text/javascript
+order: 4000

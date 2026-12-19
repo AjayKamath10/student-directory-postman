@@ -1,0 +1,28 @@
+$kind: http-request
+description: semester must be 1 to 8, so 9 should be rejected with 400.
+url: "{{baseUrl}}/api/students"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Too Senior",
+      "usn": "4SF23CS901",
+      "branch": "ECE",
+      "semester": 9
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status code is 400", function () {
+          pm.response.to.have.status(400);
+      });
+      pm.test("data is null and error has a message", function () {
+          const body = pm.response.json();
+          pm.expect(body.data).to.be.null;
+          pm.expect(body.error).to.be.a("string").and.not.be.empty;
+      });
+    language: text/javascript
+order: 9000
