@@ -1,0 +1,12 @@
+@app.get("/api/students")
+def list_students():
+    branch = request.args.get("branch")  # Read ?branch=... from the URL
+    db = get_db()
+    if branch:
+        rows = db.execute(
+            "SELECT * FROM students WHERE branch = ? ORDER BY id",
+            (branch.upper(),),
+        ).fetchall()
+    else:
+        rows = db.execute("SELECT * FROM students ORDER BY id").fetchall()
+    return ok([row_to_dict(r) for r in rows])
