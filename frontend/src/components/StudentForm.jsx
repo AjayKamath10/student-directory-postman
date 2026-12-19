@@ -1,9 +1,6 @@
 import { useEffect, useState } from "react";
 import { BRANCHES } from "../constants.js";
 
-// Turn on the deliberate classroom bugs with DEMO_BUGS=1 (see DEBUG_EXERCISES.md)
-const DEMO_BUGS = import.meta.env.DEMO_BUGS === "1";
-
 const EMPTY_FORM = { name: "", usn: "", branch: "", semester: "" };
 
 // Turn a student from the API into form values (inputs need strings, not null).
@@ -47,11 +44,6 @@ function StudentForm({ editingStudent, onSave, onCancel }) {
       branch: form.branch || null,
       semester: form.semester === "" ? null : Number(form.semester),
     };
-    if (DEMO_BUGS) {
-      // DEMO BUG 2: sends "Name" (capital N) instead of "name"
-      student.Name = student.name;
-      delete student.name;
-    }
 
     try {
       await onSave(student);

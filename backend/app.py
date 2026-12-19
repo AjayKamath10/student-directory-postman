@@ -13,9 +13,6 @@ from flask_cors import CORS
 
 from db import close_db, get_db, init_db
 
-# Turn on the deliberate classroom bugs with:  DEMO_BUGS=1  (see DEBUG_EXERCISES.md)
-DEMO_BUGS = os.environ.get("DEMO_BUGS") == "1"
-
 app = Flask(__name__)
 
 # Only the React dev server is allowed to call this API from a browser.
@@ -90,7 +87,7 @@ def health():
 
 @app.get("/api/students")
 def list_students():
-    branch = request.form.get("branch")
+    branch = request.args.get("branch")
     db = get_db()
     if branch:
         rows = db.execute(
@@ -141,8 +138,6 @@ def update_student(student_id):
 
     # Start from the saved student and overwrite only the fields that were sent.
     fields = ["name", "usn", "branch", "semester"]
-    if DEMO_BUGS:
-        fields = ["name", "usn", "branch"]  # DEMO BUG 1: semester is never copied
     merged = row_to_dict(row)
     for field in fields:
         if field in data:
@@ -167,7 +162,7 @@ def delete_student(student_id):
     db = get_db()
     cursor = db.execute("DELETE FROM students WHERE id = ?", (student_id,))
     db.commit()
-    if cursor.rowcount == 0 and not DEMO_BUGS:  # DEMO BUG 3: skips the 404 check
+    if cursor.rowcount == 0:
         return fail("Student not found", 404)
     return ok({"deleted": student_id})
 
@@ -187,6 +182,4 @@ if __name__ == "__main__":
     init_db()
     port = int(os.environ.get("PORT", 5000))
     print(f"Student Directory API running on http://localhost:{port}")
-    if DEMO_BUGS:
-        print("DEMO_BUGS is ON - deliberate bugs are active!")
     app.run(port=port)
